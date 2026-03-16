@@ -3,6 +3,7 @@
 # 📈 MarketPulse
 
 **AI-powered U.S. market dashboard for pre/post-market briefings and on-demand news analysis.**
+
 **미국 시장 개장 전후 자동 시황 요약과 AI 기반 뉴스 분석을 제공하는 금융 인텔리전스 대시보드.**
 
 [![React](https://img.shields.io/badge/React_19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
