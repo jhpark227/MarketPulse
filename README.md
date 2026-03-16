@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📈 MarketPulse
+# MarketPulse
 
 **AI-powered U.S. market dashboard for pre/post-market briefings and on-demand news analysis.**
 
