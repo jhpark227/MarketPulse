@@ -3,7 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { initializeDatabase } from './db';
-import { startScheduler } from './scheduler';
+// import { startScheduler } from './scheduler'; // 자동 실행 일시 중단
 import newsRouter from './routes/news';
 import enrichmentRouter from './routes/enrichment';
 import reportsRouter from './routes/reports';
@@ -29,7 +29,7 @@ if (process.env.NODE_ENV === 'production') {
 
 // Initialize database and scheduler
 initializeDatabase();
-startScheduler();
+// startScheduler(); // 자동 실행 일시 중단
 
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => {

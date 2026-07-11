@@ -12,7 +12,7 @@ export interface ArticleEnrichment {
 }
 
 const PRIMARY_MODEL = 'gemini-2.5-flash';
-const FALLBACK_MODEL = 'gemini-3-flash';
+const FALLBACK_MODELS = ['gemini-2.5-flash-lite', 'gemini-2-flash'];
 
 function getAI() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -20,26 +20,58 @@ function getAI() {
   return new GoogleGenAI({ apiKey });
 }
 
+function isOverloadedError(err: any): boolean {
+  return err?.status === 429 || err?.status === 503 || String(err).includes('overloaded');
+}
+
+async function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 async function generateWithFallback(
   ai: GoogleGenAI,
   params: { contents: string; config: object }
 ): Promise<{ text: string | undefined }> {
-  try {
-    const response = await ai.models.generateContent({
-      model: PRIMARY_MODEL,
-      ...params,
-    });
-    return { text: response.text };
-  } catch (err: any) {
-    const isOverloaded = err?.status === 429 || err?.status === 503 || String(err).includes('overloaded');
-    if (!isOverloaded) throw err;
-    console.warn(`[GeminiServer] ${PRIMARY_MODEL} overloaded, falling back to ${FALLBACK_MODEL}`);
-    const response = await ai.models.generateContent({
-      model: FALLBACK_MODEL,
-      ...params,
-    });
-    return { text: response.text };
+  // Try primary model with up to 3 attempts (exponential backoff: 2s, 4s)
+  const primaryDelays = [2000, 4000];
+  for (let attempt = 0; attempt <= primaryDelays.length; attempt++) {
+    try {
+      const response = await ai.models.generateContent({
+        model: PRIMARY_MODEL,
+        ...params,
+      });
+      return { text: response.text };
+    } catch (err: any) {
+      if (!isOverloadedError(err)) throw err;
+      if (attempt < primaryDelays.length) {
+        console.warn(`[GeminiServer] ${PRIMARY_MODEL} overloaded (attempt ${attempt + 1}), retrying in ${primaryDelays[attempt] / 1000}s...`);
+        await sleep(primaryDelays[attempt]);
+      }
+    }
   }
+
+  // Try each fallback model once, with a 3s retry on overload
+  for (const fallbackModel of FALLBACK_MODELS) {
+    console.warn(`[GeminiServer] ${PRIMARY_MODEL} persistently overloaded, falling back to ${fallbackModel}`);
+    for (let attempt = 0; attempt <= 1; attempt++) {
+      try {
+        const response = await ai.models.generateContent({
+          model: fallbackModel,
+          ...params,
+        });
+        return { text: response.text };
+      } catch (err: any) {
+        if (!isOverloadedError(err)) throw err;
+        if (attempt === 0) {
+          console.warn(`[GeminiServer] ${fallbackModel} overloaded, retrying in 3s...`);
+          await sleep(3000);
+        }
+      }
+    }
+    console.warn(`[GeminiServer] ${fallbackModel} also overloaded, trying next fallback...`);
+  }
+
+  throw new Error(`All models overloaded (${[PRIMARY_MODEL, ...FALLBACK_MODELS].join(', ')}). Giving up.`);
 }
 
 export async function enrichArticlesServer(
